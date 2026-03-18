@@ -8,7 +8,7 @@
     </head>
     <header>
         <h1>クリファンチェックツール</h1>
-        <h2>CCFOLIA only ver 2.1.0</h2>
+        <h2>CCFOLIA only ver 2.2.0</h2>
     </header>
     <div class="body">
         <nav class="sideBar">
@@ -105,41 +105,56 @@
         var totalCriticalSuccessCount = 0;
         var totalFumbleCount = 0;
 
+        function normalizeSkillFormat(resultText) {
+            if (/【.+?】/.test(resultText)) {
+                return resultText;
+            }
+
+            var skillMatch = resultText.match(/<=\d+\s+(.+?)\s+\(1D100<=/i);
+
+            if (skillMatch) {
+                var skillName = skillMatch[1].trim();
+                resultText = resultText.replace(skillName, '【' + skillName + '】');
+            }
+
+            return resultText;
+        }
+
         function handleSingleRoll(name, resultText) {
-            var match = resultText.match(/【(.+?)】.*＞ (\d+)/);
-            
+            resultText = normalizeSkillFormat(resultText);
+
+            var match = resultText.match(/【(.+?)】.*＞\s*(\d+)/);
             if (!match) return;
 
             var skill = match[1];
-            var diceResult = parseInt(match[2]);
+            var diceResult = parseInt(match[2], 10);
 
             var result = data[name];
             result.totalDiceCount++;
             totalDiceCount++;
 
             if (resultText.includes('決定的成功/スペシャル')) {
-            result.specialCount++;
-            result.criticalSuccessCount++;
-            totalCriticalSuccessCount++;
+                result.specialCount++;
+                result.criticalSuccessCount++;
+                totalCriticalSuccessCount++;
             } else if (resultText.includes('決定的成功')) {
-            result.criticalSuccessCount++;
-            totalCriticalSuccessCount++;
+                result.criticalSuccessCount++;
+                totalCriticalSuccessCount++;
             } else if (resultText.includes('成功')) {
-            result.successCount++;
+                result.successCount++;
             } else if (resultText.includes('致命的失敗')) {
-            result.fumbleCount++;
-            totalFumbleCount++;
+                result.fumbleCount++;
+                totalFumbleCount++;
             } else if (resultText.includes('失敗')) {
-            result.failureCount++;
+                result.failureCount++;
             }
 
-            // 技能ごとの詳細
             if (resultText.includes('決定的成功')) {
-            result.criticalSuccessResults[skill] = result.criticalSuccessResults[skill] || [];
-            result.criticalSuccessResults[skill].push(diceResult);
+                result.criticalSuccessResults[skill] = result.criticalSuccessResults[skill] || [];
+                result.criticalSuccessResults[skill].push(diceResult);
             } else if (resultText.includes('致命的失敗')) {
-            result.fumbleResults[skill] = result.fumbleResults[skill] || [];
-            result.fumbleResults[skill].push(diceResult);
+                result.fumbleResults[skill] = result.fumbleResults[skill] || [];
+                result.fumbleResults[skill].push(diceResult);
             }
         }
 
@@ -152,11 +167,11 @@
 
             var name = p.getElementsByTagName('span')[1].textContent.trim();
             var raw = p.getElementsByTagName('span')[2].textContent.trim();
+            var normalizedRaw = normalizeSkillFormat(raw);
 
-            // ここで判定を入れてスキップ
-            var singleMatch = raw.match(/【(.+?)】.*＞ (\d+)/);
+            var singleMatch = normalizedRaw.match(/【(.+?)】.*＞\s*(\d+)/);
             var multiMatch  = raw.match(/^x(\d+)[\s\S]*?【(.+?)】/);
-            // 「単発ロール」でも「複数ロール」でもないならスキップ
+
             if (!singleMatch && !multiMatch) continue;
 
             // 名前のデータ初期化
@@ -185,7 +200,7 @@
             } else {
 
                 // 通常の1回ロール
-                handleSingleRoll(name, raw);
+                handleSingleRoll(name, normalizedRaw);;
 
             }
         }
