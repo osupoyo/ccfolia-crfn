@@ -1,11 +1,12 @@
 <!DOCTYPE html>
-<html>
-    <head>
-        <meta http-equiv="Content-Type" content="text/html; charset=UTF-8">
-        <link rel="stylesheet" type="text/css" href="css/style.css">
-        <link rel="icon" href="/image/favicon.ico">
-        <title>クリファンチェック</title>
-    </head>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" type="text/css" href="css/style.css">
+    <link rel="icon" href="image/favicon.ico">
+    <title>クリファンチェック</title>
+</head>
+<body>
     <header>
         <h1>クリファンチェックツール</h1>
         <h2>CCFOLIA only ver 2.2.0</h2>
@@ -17,346 +18,24 @@
                     <div id="inputFile">
                         <!-- ドラッグアンドドロップエリア -->
                         <p id="dropArea">ここにファイルをドロップしてください<br>または</p>
-    
+
                         <div id="inputFileWrap">
                             <!-- ファイル選択ボタン -->
                             <input id="fileToUpload" type="file" name="fileToUpload" accept=".html">
                             <div id="btnInputFile"><span>ファイルを選択する</span></div>
                         </div>
                     </div>
-                    <div id="playerFilter"></div>
-                    <button id="copyButton" type="button" onclick="copyResults()" class="copyButton" style="display:none;">コピー</button>
-                </form>
-            </nav>
-            <div class="main">
-                <p>RESULT</p>
-                <div id="resultContainer" class="list"></div>
-            </div>
+                </div>
+                <div id="playerFilter"></div>
+                <button id="copyButton" type="button" class="copyButton" style="display:none;">コピー</button>
+            </form>
+        </nav>
+        <div class="main">
+            <p>RESULT</p>
+            <div id="resultContainer" class="list"></div>
         </div>
-    
-    
+    </div>
 
-<script>
-    // ドラッグ&ドロップエリアの取得
-    var fileArea = document.getElementById('dropArea');
-
-    // input[type=file]の取得
-    var fileInput = document.getElementById('fileToUpload'); // 修正: idが 'fileToUpload' なのでこちらに変更
-
-    // ドラッグオーバー時の処理
-    fileArea.addEventListener('dragover', function(e){
-        e.preventDefault();
-        fileArea.classList.add('dragover');
-    });
-
-    // ドラッグアウト時の処理
-    fileArea.addEventListener('dragleave', function(e){
-        e.preventDefault();
-        fileArea.classList.remove('dragover');
-    });
-
-    // ドロップ時の処理
-    fileArea.addEventListener('drop', function(e){
-        e.preventDefault();
-        fileArea.classList.remove('dragover');
-
-        // ドロップしたファイルの取得
-        var files = e.dataTransfer.files;
-
-        // 取得したファイルをinput[type=file]へ
-        fileInput.files = files;
-
-        // ファイルが正常に受け取れた場合に処理を実行
-        if (files[0]) {
-            readFile(files[0]);
-        }
-    });
-
-    // input[type=file]に変更があれば実行
-    fileInput.addEventListener('change', function(e){
-        var file = e.target.files[0];
-
-        // ファイルが正常に受け取れた場合に処理を実行
-        if (file) {
-            readFile(file);
-        }
-    }, false);
-
-    // ファイルを読み込む関数
-    function readFile(file) {
-        var reader = new FileReader();
-
-        reader.onload = function(e) {
-            var contents = e.target.result;
-            processFileContents(contents); // ファイル内容の処理を行う関数を呼び出す
-        };
-
-        reader.readAsText(file);
-    }
-
-    // 技能をカウントする関数
-    function processFileContents(contents) {
-        var parser = new DOMParser();
-        var doc = parser.parseFromString(contents, 'text/html');
-        var paragraphs = doc.getElementsByTagName('p');
-
-        var data = {};
-        var totalDiceCount = 0;
-        var totalCriticalSuccessCount = 0;
-        var totalFumbleCount = 0;
-
-        function normalizeSkillFormat(resultText) {
-            if (/【.+?】/.test(resultText)) {
-                return resultText;
-            }
-
-            var skillMatch = resultText.match(/<=\d+\s+(.+?)\s+\(1D100<=/i);
-
-            if (skillMatch) {
-                var skillName = skillMatch[1].trim();
-                resultText = resultText.replace(skillName, '【' + skillName + '】');
-            }
-
-            return resultText;
-        }
-
-        function handleSingleRoll(name, resultText) {
-            resultText = normalizeSkillFormat(resultText);
-
-            var match = resultText.match(/【(.+?)】.*＞\s*(\d+)/);
-            if (!match) return;
-
-            var skill = match[1];
-            var diceResult = parseInt(match[2], 10);
-
-            var result = data[name];
-            result.totalDiceCount++;
-            totalDiceCount++;
-
-            if (resultText.includes('決定的成功/スペシャル')) {
-                result.specialCount++;
-                result.criticalSuccessCount++;
-                totalCriticalSuccessCount++;
-            } else if (resultText.includes('決定的成功')) {
-                result.criticalSuccessCount++;
-                totalCriticalSuccessCount++;
-            } else if (resultText.includes('成功')) {
-                result.successCount++;
-            } else if (resultText.includes('致命的失敗')) {
-                result.fumbleCount++;
-                totalFumbleCount++;
-            } else if (resultText.includes('失敗')) {
-                result.failureCount++;
-            }
-
-            if (resultText.includes('決定的成功')) {
-                result.criticalSuccessResults[skill] = result.criticalSuccessResults[skill] || [];
-                result.criticalSuccessResults[skill].push(diceResult);
-            } else if (resultText.includes('致命的失敗')) {
-                result.fumbleResults[skill] = result.fumbleResults[skill] || [];
-                result.fumbleResults[skill].push(diceResult);
-            }
-        }
-
-        // --------------------------------------------------------
-
-        for (var i = 0; i < paragraphs.length; i++) {
-            var p = paragraphs[i];
-            var mainText = p.getElementsByTagName('span')[0].textContent.trim();
-            if (mainText === '[雑談]' || mainText === '[情報]') continue;
-
-            var name = p.getElementsByTagName('span')[1].textContent.trim();
-            var raw = p.getElementsByTagName('span')[2].textContent.trim();
-            var normalizedRaw = normalizeSkillFormat(raw);
-
-            var singleMatch = normalizedRaw.match(/【(.+?)】.*＞\s*(\d+)/);
-            var multiMatch  = raw.match(/^x(\d+)[\s\S]*?【(.+?)】/);
-
-            if (!singleMatch && !multiMatch) continue;
-
-            // 名前のデータ初期化
-            if (!data[name]) {
-                data[name] = {
-                    totalDiceCount: 0,
-                    successCount: 0,
-                    specialCount: 0,
-                    criticalSuccessCount: 0,
-                    failureCount: 0,
-                    fumbleCount: 0,
-                    criticalSuccessResults: {},
-                    fumbleResults: {}
-                };
-            }
-
-            // ---------- 複数ロール判定 ----------
-            if (multiMatch) {
-                var count = parseInt(multiMatch[1], 10);
-                var skill = multiMatch[2];
-                // 「#1」「#2」…で分割してそれぞれ通常フォーマットに変換
-                raw.split(/#\d+\s*/).slice(1).forEach(function(part) {
-                var text = '【' + skill + '】 ' + part.trim();
-                handleSingleRoll(name, text);
-                });
-            } else {
-
-                // 通常の1回ロール
-                handleSingleRoll(name, normalizedRaw);;
-
-            }
-        }
-        
-        // 結果をブラウザに表示
-        var resultContainer = document.getElementById('resultContainer');
-        resultContainer.innerHTML = '';
-
-        for (var name in data) {
-            var result = data[name];
-            
-            var criticalsuccessRate = (result.criticalSuccessCount / result.totalDiceCount) * 100;
-            var fumbleRate = (result.fumbleCount / result.totalDiceCount) * 100;
-            
-            var output = '<div id="result_' + name + '">';
-            output += '<p class="name">🔻 ' + name + '</p>';
-            output += '<ul>';
-            output += '<li><p class="total">総ダイス数: ' + result.totalDiceCount + '回</p></li>';
-            output += '<li><p class="critical">決定的成功: ' + result.criticalSuccessCount + '回</p></li>';
-            output += '<ul>';
-
-            // 決定的成功の技能結果を表示
-            for (var skill in result.criticalSuccessResults) {
-                output += '<li>【' + skill + '】</li>';
-                output += '<ul>';
-
-                var skillValues = result.criticalSuccessResults[skill];
-                for (var j = 0; j < skillValues.length; j++) {
-                    output += '<li>＞ ' + skillValues[j] + '</li>';
-                }
-
-                output += '</ul>';
-            }
-
-            output += '</ul></li>';
-            output += '<li><p class="fumble">致命的失敗: ' + result.fumbleCount + '回</p>';
-            output += '<ul>';
-
-            // 致命的失敗の技能結果を表示
-            for (var skill in result.fumbleResults) {
-                output += '<li>【' + skill + '】</li>';
-                output += '<ul>';
-
-                var skillValues = result.fumbleResults[skill];
-                for (var j = 0; j < skillValues.length; j++) {
-                    output += '<li>＞ ' + skillValues[j] + '</li>';
-                }
-
-                output += '</ul>';
-            }
-
-            output += '</ul></li>';
-            output += '<li><p class="critical">決定的成功率: ' + criticalsuccessRate.toFixed(2) + '%</p></li>';
-            output += '<li><p class="fumble">致命的失敗率: ' + fumbleRate.toFixed(2) + '%</p></li>';
-            output += '</ul></div>';
-
-            resultContainer.innerHTML += output;
-        }
-        
-        // nav部分にプレイヤー名+チェックボックスを表示
-        var sideBar = document.querySelector('.sideBar');
-
-        // nav部分を初期化
-        var navOutput = '<ul>';
-
-        // プレイヤー名を一度だけリスト化
-        for (var name in data) {
-            navOutput += '<li><label><input type="checkbox" class="resultCheckbox" checked onchange="togglePlayerVisibility(\'' + name + '\')"> ' + name + '</label></li>';
-        }
-
-        navOutput += '<li><label><input type="checkbox" class="resultCheckbox" checked onchange="togglePlayerVisibility(\'' + '総合結果' + '\')"> 総合結果</label></li>';
-        navOutput += '</ul>';
-
-        var existingPlayerFilter = document.querySelector('#playerFilter');
-        if (existingPlayerFilter) {
-            existingPlayerFilter.innerHTML = navOutput;
-        } else {
-            var newPlayerFilter = document.createElement('div');
-            newPlayerFilter.id = 'playerFilter';
-            newPlayerFilter.innerHTML = navOutput;
-            sideBar.appendChild(newPlayerFilter);
-        }
-
-        // 総数を表示
-        var totalCriticalSuccessRate = (totalCriticalSuccessCount / totalDiceCount) * 100;
-        var totalFumbleRate = (totalFumbleCount / totalDiceCount) * 100;
-
-        var totalOutput = '<div id="result_総合結果">';
-        totalOutput += '<p class="name">🔻 総合結果</p>';
-        totalOutput += '<ul>';
-        totalOutput += '<li><p class="total">総ダイス数: ' + totalDiceCount + '回</p></li>';
-        totalOutput += '<li><p class="critical">決定的成功: ' + totalCriticalSuccessCount + '回</p></li>';
-        totalOutput += '<li><p class="fumble">致命的失敗: ' + totalFumbleCount + '回</p></li>';
-        totalOutput += '<li><p class="critical">決定的成功率: ' + totalCriticalSuccessRate.toFixed(2) + '%</p></li>';
-        totalOutput += '<li><p class="fumble">致命的失敗率: ' + totalFumbleRate.toFixed(2) + '%</p></li>';
-        totalOutput += '</ul></div>';
-
-        resultContainer.innerHTML += totalOutput;
-
-        // 全文コピーのボタンを表示
-        document.getElementById('copyButton').style.display = 'block';
-    }
-
-    // プレイヤーの結果の表示・非表示を制御する関数
-    function togglePlayerVisibility(name) {
-        var playerDiv = document.getElementById('result_' + name);
-        var checkbox = document.querySelector('input[type="checkbox"][onchange*="' + name + '"]');
-        if (checkbox.checked) {
-            playerDiv.style.display = 'block';
-        } else {
-            playerDiv.style.display = 'none';
-        }
-    }
-    
-    // 結果をクリップボードにコピーする関数
-    function copyResults() {
-        var resultContainer = document.getElementById('resultContainer');
-        var resultDivs = resultContainer.querySelectorAll('div'); // <div>単位で取得
-
-        var textToCopy = '';
-
-        // チェックが入っているプレイヤー名を取得
-        var checkboxes = document.querySelectorAll('.resultCheckbox:checked');
-    
-        // チェックされたプレイヤー名に対応する結果をコピー
-        checkboxes.forEach(function(checkbox) {
-            var playerName = checkbox.parentElement.textContent.trim(); // プレイヤー名を取得
-            var playerDiv = document.getElementById('result_' + playerName); // そのプレイヤーの結果の<div>を取得
-            
-            if (playerDiv) {
-                var playerText = playerDiv.innerText.trim();
-
-                // 「致命的失敗率」の直前に改行を追加
-                playerText = playerText.replace(/(致命的失敗率:.*)/, '\n$1');
-
-                // 不要な改行を削除
-                playerText = playerText.replace(/\n+/g, '\n');
-
-                textToCopy += playerText + '\n' + '\n'; // プレイヤー結果を追加
-            }
-        });
-  
-
-        if (textToCopy.trim() === '') {
-            alert('チェックが入った結果がありません。');
-            return;
-        }
-
-        // テキストをクリップボードにコピー
-        var tempTextarea = document.createElement('textarea');
-        tempTextarea.value = textToCopy.trim(); // 最初や最後の余計な改行を削除
-        document.body.appendChild(tempTextarea);
-        tempTextarea.select();
-        document.execCommand('copy');
-        document.body.removeChild(tempTextarea);
-        alert("選択した結果がクリップボードにコピーされました！");
-    }
-</script>
+    <script src="js/main.js"></script>
+</body>
 </html>
